@@ -412,6 +412,29 @@ class SkillProjectTest(unittest.TestCase):
         self.assertNotIn("## 生图配置", readme)
         self.assertNotIn("## 封面编辑器", readme)
 
+    def test_cover_title_combo_rules_and_examples(self):
+        skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        playbook = (ROOT / "references/function_playbook.md").read_text(encoding="utf-8")
+        formulas = (ROOT / "references/title_formulas.md").read_text(encoding="utf-8")
+        review = (ROOT / "references/post_publish_review.md").read_text(encoding="utf-8")
+        for needle in ("三套封面标题组合", "推荐流", "搜索流", "100 分制评分", "正文完成后核对"):
+            self.assertIn(needle, skill)
+        for needle in ("封面标题组合分析", "单变量实验", "封面标题组合与评分"):
+            self.assertIn(needle, playbook)
+        for needle in ("内容类型适配", "组合评分表", "发布前低点击风险检查", "缩略图可读性"):
+            self.assertIn(needle, formulas)
+        self.assertIn("当前无法验证", review)
+        for name in (
+            "case_ai_meeting_notes.md",
+            "case_home_renovation.md",
+            "case_image_to_cover_title.md",
+        ):
+            example = (ROOT / "examples" / name).read_text(encoding="utf-8")
+            self.assertIn("A 推荐流", example)
+            self.assertIn("B 搜索流", example)
+            self.assertIn("评分明细", example)
+            self.assertIn("可复制发布区", example)
+
     def test_required_reference_content(self):
         checks = {
             "references/title_formulas.md": ["搜索关键词型", "节点借势型", "探店本地型", "AI/创意型", "健康运动型"],

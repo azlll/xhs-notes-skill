@@ -95,7 +95,7 @@ class SkillProjectTest(unittest.TestCase):
     def test_skill_frontmatter_and_modes(self):
         skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("name: xhs-notes-skill", skill)
-        self.assertIn("版本：2.0.0", skill)
+        self.assertIn("版本：2.1.0", skill)
         self.assertIn("作者：程小朱", skill)
         self.assertIn("https://www.xiaohongshu.com/user/profile/5b589d65e8ac2b0abf539cd0", skill)
         for alias in ("小红书图文笔记skill", "图文skill", "笔记skill", "小红书skill"):
@@ -143,7 +143,8 @@ class SkillProjectTest(unittest.TestCase):
         self.assertIn("默认联网查询", skill)
         self.assertIn("小红书创作中心", skill)
         self.assertIn("小红书蒲公英", skill)
-        self.assertIn("必须提供笔记链接", skill)
+        self.assertIn("截图或完整内容", skill)
+        self.assertIn("账号可比基线", skill)
         self.assertIn("request_user_input", skill)
         self.assertIn("六维评分", skill)
         self.assertIn("小眼睛/观看", skill)
@@ -152,9 +153,13 @@ class SkillProjectTest(unittest.TestCase):
         self.assertIn("目标人群与关键词匹配", skill)
         self.assertIn("Markdown 降级版", skill)
         self.assertIn("## 可复制发布区", skill)
+        self.assertIn("## 封面制作区", skill)
+        self.assertIn("## 风险检查区", skill)
         self.assertIn("## 分析说明", skill)
-        self.assertNotIn("调用生图 API", skill)
-        self.assertNotIn("打开封面编辑器", skill)
+        self.assertIn("scripts/check_risk.py", skill)
+        self.assertIn("scripts/generate_images.py", skill)
+        self.assertIn("scripts/cover_editor.py", skill)
+        self.assertIn("scripts/account_workspace.py", skill)
 
     def test_generate_images_reports_missing_config_without_secret(self):
         prompts_path = self.write_prompts({"prompts": ["测试封面图 prompt"]})
@@ -351,7 +356,7 @@ class SkillProjectTest(unittest.TestCase):
 
     def test_readme_usage_cases(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("版本：2.0.0", readme)
+        self.assertIn("版本：2.1.0", readme)
         self.assertIn("作者：程小朱", readme)
         self.assertIn("https://www.xiaohongshu.com/user/profile/5b589d65e8ac2b0abf539cd0", readme)
         for alias in ("小红书图文笔记skill", "图文skill", "笔记skill", "小红书skill"):
@@ -372,7 +377,7 @@ class SkillProjectTest(unittest.TestCase):
         self.assertIn("写笔记工作流", readme)
         self.assertIn("复盘笔记工作流", readme)
         self.assertIn("拆解笔记工作流", readme)
-        self.assertIn("使用 xhs-notes-skill 帮我复盘这篇已发布的小红书笔记：[粘贴笔记链接]", readme)
+        self.assertIn("使用 xhs-notes-skill 帮我复盘这篇笔记：[链接、截图或完整内容]", readme)
         self.assertIn("使用 xhs-notes-skill 帮我拆解这篇小红书笔记：[粘贴笔记链接]", readme)
         self.assertIn("笔记风格助手", readme)
         self.assertIn("活动查询", readme)
@@ -407,19 +412,25 @@ class SkillProjectTest(unittest.TestCase):
             "发布前风险检查和改写",
         ):
             self.assertIn(needle, readme)
-        self.assertNotIn("直接生成图片", readme)
-        self.assertNotIn("直接调用生图模型", readme)
-        self.assertNotIn("## 生图配置", readme)
-        self.assertNotIn("## 封面编辑器", readme)
+        self.assertIn("## 风险初筛", readme)
+        self.assertIn("### 生图配置", readme)
+        self.assertIn("### 本地封面编辑器", readme)
+        self.assertIn("## 本地账号工作区", readme)
+        self.assertIn("## 趋势证据缓存", readme)
+        self.assertIn("## 封面制作区", readme)
+        self.assertIn("## 风险检查区", readme)
+        self.assertIn("python3 scripts/check_risk.py", readme)
+        self.assertIn("python3 scripts/generate_images.py", readme)
+        self.assertIn("python3 scripts/account_workspace.py", readme)
 
     def test_cover_title_combo_rules_and_examples(self):
         skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
         playbook = (ROOT / "references/function_playbook.md").read_text(encoding="utf-8")
         formulas = (ROOT / "references/title_formulas.md").read_text(encoding="utf-8")
         review = (ROOT / "references/post_publish_review.md").read_text(encoding="utf-8")
-        for needle in ("三套封面标题组合", "推荐流", "搜索流", "100 分制评分", "正文完成后核对"):
+        for needle in ("三套封面标题组合", "推荐流", "搜索流", "100 分制十维评分", "正文完成后核对"):
             self.assertIn(needle, skill)
-        for needle in ("封面标题组合分析", "单变量实验", "封面标题组合与评分"):
+        for needle in ("封面标题组合分析", "单变量实验", "封面标题组合与推荐理由"):
             self.assertIn(needle, playbook)
         for needle in ("内容类型适配", "组合评分表", "发布前低点击风险检查", "缩略图可读性"):
             self.assertIn(needle, formulas)
@@ -432,8 +443,34 @@ class SkillProjectTest(unittest.TestCase):
             example = (ROOT / "examples" / name).read_text(encoding="utf-8")
             self.assertIn("A 推荐流", example)
             self.assertIn("B 搜索流", example)
-            self.assertIn("评分明细", example)
-            self.assertIn("可复制发布区", example)
+            self.assertIn("推荐理由", example)
+            if name == "case_image_to_cover_title.md":
+                self.assertIn("可直接使用", example)
+            else:
+                self.assertIn("可复制发布区", example)
+                for section in ("# 标题", "# 正文", "# 标签", "# 评论钩子", "## 封面制作区", "## 风险检查区"):
+                    self.assertIn(section, example)
+
+    def test_full_note_examples_separate_output_regions(self):
+        for name in (
+            "case_ai_meeting_notes.md",
+            "case_home_renovation.md",
+            "case_food_tutorial.md",
+            "case_home_good.md",
+            "case_fashion_match.md",
+            "case_knowledge_card.md",
+        ):
+            example = (ROOT / "examples" / name).read_text(encoding="utf-8")
+            positions = [example.index(section) for section in ("## 可复制发布区", "## 封面制作区", "## 风险检查区", "## 分析说明")]
+            self.assertEqual(positions, sorted(positions), name)
+            publish = example.split("## 可复制发布区", 1)[1].split("## 封面制作区", 1)[0]
+            for section in ("# 标题", "# 正文", "# 标签", "# 评论钩子"):
+                self.assertIn(section, publish, name)
+            for forbidden in ("# 封面", "生图 Prompt", "本地文件", "ASCII", "文件状态"):
+                self.assertNotIn(forbidden, publish, name)
+            risk = example.split("## 风险检查区", 1)[1].split("## 分析说明", 1)[0]
+            self.assertIn("是否执行检测", risk, name)
+            self.assertIn("结果说明", risk, name)
 
     def test_required_reference_content(self):
         checks = {
@@ -513,8 +550,9 @@ class SkillProjectTest(unittest.TestCase):
             ],
             "references/post_publish_review.md": [
                 "发布后复盘",
-                "必须提供笔记链接",
-                "无链接先反问",
+                "截图或完整内容＋用户数据",
+                "没有任何笔记对象时先反问",
+                "账号可比基线",
                 "单篇链接",
                 "公开可见信息",
                 "小眼睛/观看数必问",
@@ -530,7 +568,8 @@ class SkillProjectTest(unittest.TestCase):
                 "下一篇实验卡",
                 "Markdown 降级版",
             ],
-            "references/risk_checklist.md": ["AI 生成内容", "发布前检查清单"],
+            "references/risk_checklist.md": ["AI 生成内容", "发布前检查清单", "风险初筛"],
+            "references/risk_terms.json": ["official", "needs_context_review", "reviewed_at"],
         }
         for relative_path, needles in checks.items():
             text = (ROOT / relative_path).read_text(encoding="utf-8")

@@ -85,6 +85,13 @@
 2. 使用 `references/title_formulas.md`、`references/content_templates.md`、`references/tags_strategy.md` 的内置公式。
 3. 将不确定热点降级为稳妥表达，如“近期有讨论感”“适合节点借势”“更容易产生共鸣”。
 
+## 本地证据缓存
+
+- 工作区初始化后，可用 `account_workspace.py trend-add --input <趋势.json>` 保存本次公开搜索的必要证据，用 `trend-list --topic <主题>` 读取未过期记录。
+- 每条记录包含 `query`、`source_title`、`url`、`fetched_at`、`source_published_at`、`topics`、`terms`、`valid_until`、`summary` 和 `adoption_note`。无法确认的日期留空，不编造。
+- 缓存只保存关键词、必要摘要和引用，不保存第三方全文，不运行自动抓取或定时刷新。`trend-list` 默认排除过期项；`--include-expired` 结果只作历史参考，不能写成当前趋势。
+- 发送到第三方模型或 API 前，按当前环境的数据权限和第三方条款处理，不因为已有缓存就扩大使用范围。
+
 ## 输出要求
 
 在 `## 分析说明` 中增加一项：
@@ -96,10 +103,14 @@
 - 选定选题：
 - 查询方向：
 - 采用结果：
+- 来源标题与 URL：
+- 来源发布时间／获取时间：
+- 有效期限：
+- 缓存状态：
 - 回退说明：
 ```
 
-不要把搜索结果自动写入 references。只有用户明确要求“沉淀到 Skill/写入知识库”时，才更新本地文件。
+来源、时间和有效期限是使用实时趋势的必要证据；缺失时只能降级为参考或稳妥表达。不要把搜索结果自动写入 references。只有用户明确要求“沉淀到 Skill/写入知识库”时，才更新内置文档；普通当次证据写入用户可见的本地工作区。
 
 ## 参考来源
 

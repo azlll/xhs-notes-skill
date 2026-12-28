@@ -17,8 +17,15 @@ REQUIRED_FILES = [
     "LICENSE",
     ".gitignore",
     "config/image_model.example.json",
+    ".gitattributes",
+    "requirements-images.txt",
+    "scripts/calculate_baseline.py",
+    "tests/test_p0_p1_tools.py",
+    "scripts/check_risk.py",
+    "scripts/account_workspace.py",
     "scripts/generate_images.py",
     "scripts/generate_review_report.py",
+    "scripts/cover_editor.py",
     "scripts/validate_skill.py",
     "references/title_formulas.md",
     "references/content_templates.md",
@@ -36,6 +43,7 @@ REQUIRED_FILES = [
     "references/fallback_outputs.md",
     "references/post_publish_review.md",
     "references/risk_checklist.md",
+    "references/risk_terms.json",
     "references/prompts/composition.md",
     "references/prompts/style_presets.md",
     "references/prompts/color_palettes.md",
@@ -122,7 +130,7 @@ def check_config_template() -> None:
 
 def check_gitignore() -> None:
     text = (ROOT / ".gitignore").read_text(encoding="utf-8")
-    for needle in ("config/image_model.json", "outputs/"):
+    for needle in ("config/image_model.json", "outputs/", ".uploads/"):
         if needle not in text:
             fail(f".gitignore 缺少 {needle}")
 

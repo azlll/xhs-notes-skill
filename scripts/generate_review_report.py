@@ -371,7 +371,7 @@ def as_items(value: Any) -> list[dict[str, str]]:
                 or f"条目 {index}"
             )
             parts = []
-            for key in ("reason", "evidence", "change", "success_metric", "action", "body", "risk"):
+            for key in ("reason", "evidence", "change", "success_metric", "action", "body", "risk", "variable", "status", "result"):
                 if item.get(key):
                     parts.append(str(item[key]))
             body = "；".join(parts) if parts else json.dumps(item, ensure_ascii=False)
@@ -588,6 +588,49 @@ def score_cards(scores: list[dict[str, Any]]) -> str:
     return "".join(cards)
 
 
+def baseline_html(baseline: dict[str, Any], values: dict[str, float | None]) -> str:
+    if not baseline:
+        return '<p class="muted">未提供当次历史对比数据。本次仅分析当前笔记，不读取本地工作区历史样本，不设置跨账号统一及格线。</p>'
+    filters = baseline.get("filters") if isinstance(baseline.get("filters"), dict) else {}
+    sample_count = parse_number(baseline.get("sample_count")) or 0
+    rate_medians = baseline.get("rate_medians") if isinstance(baseline.get("rate_medians"), dict) else {}
+    rate_samples = baseline.get("rate_sample_counts") if isinstance(baseline.get("rate_sample_counts"), dict) else {}
+    rows = [
+        ("观看/曝光", "views_per_exposure", values.get("views"), values.get("exposure")),
+        ("点赞率", "likes_per_view", values.get("likes"), values.get("views")),
+        ("收藏率", "favorites_per_view", values.get("favorites"), values.get("views")),
+        ("评论率", "comments_per_view", values.get("comments"), values.get("views")),
+        ("分享率", "shares_per_view", values.get("shares"), values.get("views")),
+        ("关注率", "follows_per_view", values.get("follows"), values.get("views")),
+        ("转化率", "conversions_per_view", values.get("conversions"), values.get("views")),
+    ]
+    table_rows = "".join(
+        "<tr>"
+        f"<td>{escape(label)}</td>"
+        f"<td>{percent_text(numerator, denominator)}</td>"
+        f"<td>{escape(f'{parse_number(rate_medians.get(key)) * 100:.1f}%' if parse_number(rate_medians.get(key)) is not None else '数据不足')}</td>"
+        f"<td>{int(parse_number(rate_samples.get(key)) or 0)}</td>"
+        "</tr>"
+        for label, key, numerator, denominator in rows
+    )
+    warnings = "".join(f"<li>{escape(str(item))}</li>" for item in baseline.get("warnings", []))
+    return f"""
+      <div class="meta">
+        <span>内容类型：{escape(str(filters.get('content_type') or '未提供'))}</span>
+        <span>目标：{escape(str(filters.get('goal') or '未提供'))}</span>
+        <span>流量来源：{escape(str(filters.get('traffic_source') or '未提供'))}</span>
+        <span>可比笔记：{int(sample_count)} 篇</span>
+        <span>基线状态：{escape(str(baseline.get('status') or 'unknown'))}</span>
+      </div>
+      <table class="rate-table">
+        <thead><tr><th>指标</th><th>当前笔记</th><th>账号中位数</th><th>有效样本</th></tr></thead>
+        <tbody>{table_rows}</tbody>
+      </table>
+      {f'<ul class="footer-note">{warnings}</ul>' if warnings else ''}
+      <p class="footer-note">中位数按每个指标的有效样本分别计算；缺失分母时不生成比率。基线只用于同账号、同类型、同目标和可比流量口径下的弱对照。</p>
+    """
+
+
 def render_html(data: dict[str, Any], source_dir: Path) -> str:
     note = data.get("note") if isinstance(data.get("note"), dict) else {}
     metrics = normalize_metrics(data.get("metrics"))
@@ -599,6 +642,17 @@ def render_html(data: dict[str, Any], source_dir: Path) -> str:
     images = normalize_images(note, source_dir)
     diagnosis = data.get("diagnosis") if isinstance(data.get("diagnosis"), dict) else {}
     traffic = data.get("traffic") if isinstance(data.get("traffic"), dict) else {}
+    baseline = data.get("baseline") if isinstance(data.get("baseline"), dict) else {}
+    if "comparisons" in data:
+        if __name__ == "__main__" and not __package__:
+            from calculate_baseline import calculate_baseline
+        else:
+            from scripts.calculate_baseline import calculate_baseline
+        try:
+            baseline = calculate_baseline(data)
+        except ValueError as exc:
+            raise ReportError(str(exc)) from exc
+    experiment_feedback = as_items(data.get("experiment_results") or data.get("experiment_feedback"))
     keyword_data = data.get("audience_keywords") or data.get("keyword_research") or data.get("关键词匹配")
     audience_keywords = keyword_data if isinstance(keyword_data, dict) else {}
     problems = as_items(diagnosis.get("problems") or diagnosis.get("问题排序") or diagnosis.get("issues"))
@@ -788,6 +842,11 @@ h3 { margin: 0 0 14px; font-size: 17px; letter-spacing: 0; }
     </section>
 
     <section>
+      <h2>账号可比基线</h2>
+      {baseline_html(baseline, values)}
+    </section>
+
+    <section>
       <h2>封面和标题是否吸引点击</h2>
       <div class="grid-2">
         <div>
@@ -821,6 +880,7 @@ h3 { margin: 0 0 14px; font-size: 17px; letter-spacing: 0; }
     <section>
       <h2>下一篇怎么迭代</h2>
       <div class="mini-grid">{list_cards(experiments, "暂无下一篇实验卡。")}</div>
+      {f'<h3 style="margin-top:22px">实验结果反馈</h3><div class="mini-grid">{list_cards(experiment_feedback, "暂无实验结果。")}</div>' if experiment_feedback else ''}
     </section>
 
     <section>

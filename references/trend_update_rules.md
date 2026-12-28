@@ -20,18 +20,27 @@
 
 ## 更新记录格式
 
-当用户要求长期沉淀新热词时，可按以下格式追加到 `references/trend_keywords.md`：
+当用户要求长期沉淀新热词时，默认用 `account_workspace.py trend-add --input <趋势.json>` 写入本地工作区，而不是修改内置词典：
 
-```markdown
-### YYYY-MM 平台/赛道
-
-- 热词：
-  - 含义：
-  - 适合场景：
-  - 不适合场景：
-  - 示例标题：
-  - 来源：
+```json
+{
+  "query": "平台 + 赛道 + 时间 + 热词",
+  "source_title": "来源标题",
+  "url": "https://example.com/source",
+  "fetched_at": "ISO 8601 获取时间",
+  "source_published_at": "来源发布时间，可为空",
+  "topics": ["赛道"],
+  "terms": ["热词"],
+  "trend_type": "meme",
+  "valid_until": "",
+  "summary": "必要摘要，不保存全文",
+  "adoption_note": "适合场景、不适合场景和采用理由"
+}
 ```
+
+按获取时间计算有效期。实时热点 `realtime` 默认 24 小时，热梗 `meme` 默认 7 天，行业趋势 `industry` 默认 30 天。活动 `event` 必填 ISO 8601 结束时间 `valid_until`。显式期限优先，长期公式单独维护。更新已有趋势须使用完整记录和 `--update`。
+
+只有用户明确要求更新 Skill 内置知识时，才修改 `references/trend_keywords.md`，并保留来源与复核日期。
 
 ## 选词优先级
 

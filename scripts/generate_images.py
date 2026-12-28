@@ -6,10 +6,13 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import io
+from http.client import HTTPException
 import os
 import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -18,6 +21,11 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG = ROOT / "config" / "image_model.json"
 EXAMPLE_CONFIG = ROOT / "config" / "image_model.example.json"
+MAX_IMAGE_BYTES = 20 * 1024 * 1024
+
+MAX_RESPONSE_BYTES = 64 * 1024 * 1024
+MAX_SIDE = 8192
+MAX_PIXELS = 32_000_000
 
 ENV_MAP = {
     "provider": "XHS_IMAGE_PROVIDER",
@@ -110,6 +118,7 @@ def load_prompts(path: Path) -> list[dict[str, Any]]:
         raise ConfigError("prompts 文件必须包含非空数组，或包含 prompts 数组字段")
 
     prompts: list[dict[str, Any]] = []
+    ids = set()
     for index, item in enumerate(raw_prompts, start=1):
         if isinstance(item, str):
             prompt = item.strip()
@@ -125,12 +134,16 @@ def load_prompts(path: Path) -> list[dict[str, Any]]:
             raise ConfigError(f"第 {index} 个 prompt 必须是字符串或 object")
         if not prompt:
             raise ConfigError(f"第 {index} 个 prompt 为空")
+        key = prompt_item["id"].casefold()
+        if key in ids:
+            raise ConfigError(f"第 {index} 个 prompt 的输出文件名重复")
+        ids.add(key)
         prompts.append(prompt_item)
     return prompts
 
 
 def sanitize_id(value: str) -> str:
-    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "-", value.strip()).strip("-._")
+    cleaned = re.sub(r"[^\w.-]+", "-", value.strip()).strip("-._")
     return cleaned or "image"
 
 
@@ -164,6 +177,11 @@ def build_request_body(config: dict[str, Any], item: dict[str, Any]) -> dict[str
     return body
 
 
+def redact_secret(value: Any, api_key: str) -> str:
+    text = str(value)
+    return text.replace(api_key, "[REDACTED]") if api_key else text
+
+
 def post_json(endpoint: str, api_key: str, body: dict[str, Any], timeout: int) -> dict[str, Any]:
     payload = json.dumps(body, ensure_ascii=False).encode("utf-8")
     request = urllib.request.Request(
@@ -178,12 +196,15 @@ def post_json(endpoint: str, api_key: str, body: dict[str, Any], timeout: int) -
     )
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            text = response.read().decode("utf-8")
+            payload = response.read(MAX_RESPONSE_BYTES + 1)
+            if len(payload) > MAX_RESPONSE_BYTES:
+                raise ConfigError("API 响应超过 64 MiB 限制")
+            text = payload.decode("utf-8")
     except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="replace")
-        raise ConfigError(f"API 返回 HTTP {exc.code}: {detail}") from exc
+        detail = exc.read(4096).decode("utf-8", errors="replace")
+        raise ConfigError(f"API 返回 HTTP {exc.code}: {redact_secret(detail, api_key)}") from exc
     except urllib.error.URLError as exc:
-        raise ConfigError(f"API 请求失败：{exc.reason}") from exc
+        raise ConfigError(f"API 请求失败：{redact_secret(exc.reason, api_key)}") from exc
 
     try:
         raw = json.loads(text)
@@ -194,26 +215,120 @@ def post_json(endpoint: str, api_key: str, body: dict[str, Any], timeout: int) -
     return raw
 
 
-def save_image_data(output_dir: Path, prompt_id: str, data: list[dict[str, Any]]) -> tuple[list[str], list[str]]:
+def image_decoder():
+    try:
+        from PIL import Image
+    except ImportError as exc:
+        raise ConfigError("生图前请安装依赖 python3 -m pip install -r requirements-images.txt") from exc
+    return Image
+
+
+def image_extension(image_bytes: bytes) -> str:
+    image = image_decoder()
+    formats = {"PNG": ".png", "JPEG": ".jpg", "GIF": ".gif", "WEBP": ".webp"}
+    try:
+        with image.open(io.BytesIO(image_bytes), formats=list(formats)) as probe:
+            extension = formats[probe.format]
+            if max(probe.size) > MAX_SIDE or probe.width * probe.height > MAX_PIXELS:
+                raise ConfigError("图片尺寸或像素数超限")
+            if extension == ".png" and not image_bytes.endswith(b"\x00\x00\x00\x00IEND\xaeB`\x82"):
+                raise ConfigError("PNG 文件不完整")
+            if extension == ".gif" and not image_bytes.endswith(b";"):
+                raise ConfigError("GIF 文件不完整")
+            probe.verify()
+        with image.open(io.BytesIO(image_bytes), formats=list(formats)) as decoded:
+            pixels = 0
+            for frame in range(getattr(decoded, "n_frames", 1)):
+                decoded.seek(frame)
+                pixels += decoded.width * decoded.height
+                if pixels > MAX_PIXELS or max(decoded.size) > MAX_SIDE:
+                    raise ConfigError("图片累计像素或尺寸超限")
+                decoded.load()
+        return extension
+    except (image.DecompressionBombError, OSError, SyntaxError, ValueError, EOFError, IndexError) as exc:
+        raise ConfigError("图片损坏或不是受支持的 PNG、JPG、GIF、WebP") from exc
+
+
+def download_image(url: str, timeout: int, api_key: str) -> bytes:
+    scheme = urllib.parse.urlparse(url).scheme.lower()
+    if scheme not in {"http", "https"}:
+        raise ConfigError("图片 URL 只支持 http 或 https")
+    request = urllib.request.Request(url, headers={"Accept": "image/*"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            image_bytes = response.read(MAX_IMAGE_BYTES + 1)
+    except urllib.error.HTTPError as exc:
+        raise ConfigError(f"图片下载返回 HTTP {exc.code}") from exc
+    except urllib.error.URLError as exc:
+        raise ConfigError(f"图片下载失败：{redact_secret(exc.reason, api_key)}") from exc
+    if len(image_bytes) > MAX_IMAGE_BYTES:
+        raise ConfigError("图片超过 20 MiB 限制")
+    return image_bytes
+
+
+def display_path(path: Path) -> str:
+    try:
+        return str(path.relative_to(ROOT))
+    except ValueError:
+        return str(path)
+
+
+def save_image(output_dir, prompt_id, index, item, timeout, api_key):
+    if not isinstance(item, dict):
+        raise ConfigError("图片条目格式错误")
+    source_url = str(item.get("url") or "")
+    b64_value = item.get("b64_json") or item.get("image")
+    if b64_value:
+        encoded = str(b64_value)
+        if encoded.startswith("data:"):
+            encoded = encoded.split(",", 1)[-1]
+        if len(encoded) > 4 * ((MAX_IMAGE_BYTES + 2) // 3):
+            raise ConfigError("图片超过 20 MiB 限制")
+        try:
+            image_bytes = base64.b64decode(encoded, validate=True)
+        except (ValueError, TypeError) as exc:
+            raise ConfigError(f"{prompt_id} 第 {index} 张图片 base64 解码失败") from exc
+    elif source_url:
+        image_bytes = download_image(source_url, timeout, api_key)
+    else:
+        raise ConfigError("图片条目缺少内容")
+    if len(image_bytes) > MAX_IMAGE_BYTES:
+        raise ConfigError(f"{prompt_id} 第 {index} 张图片超过 20 MiB 限制")
+    extension = image_extension(image_bytes)
+    target = output_dir / f"{sanitize_id(prompt_id)}-{index:02d}{extension}"
     output_dir.mkdir(parents=True, exist_ok=True)
-    files: list[str] = []
-    urls: list[str] = []
-    for index, item in enumerate(data, start=1):
-        if not isinstance(item, dict):
+    target.write_bytes(image_bytes)
+    return display_path(target), source_url
+
+
+BATCH_ERRORS = (ConfigError, OSError, ValueError, HTTPException)
+
+
+def generate_batch(config, prompts, bodies, endpoint, timeout, output_dir):
+    results, failures = [], []
+    key = str(config["api_key"])
+    for item, body in zip(prompts, bodies):
+        prompt_id = item["id"]
+        try:
+            raw = post_json(endpoint, key, body, timeout)
+            data = raw.get("data")
+            if not isinstance(data, list) or not data:
+                raise ConfigError("API 未返回可用图片数组")
+        except BATCH_ERRORS as exc:
+            failures.append({"id": prompt_id, "message": redact_secret(exc, key)})
             continue
-        if item.get("url"):
-            urls.append(str(item["url"]))
-        b64_value = item.get("b64_json") or item.get("image")
-        if b64_value:
+        files, urls = [], []
+        for index, entry in enumerate(data, 1):
             try:
-                image_bytes = base64.b64decode(str(b64_value))
-            except Exception as exc:  # noqa: BLE001
-                raise ConfigError(f"{prompt_id} 第 {index} 张图片 base64 解码失败") from exc
-            filename = f"{sanitize_id(prompt_id)}-{index:02d}.png"
-            target = output_dir / filename
-            target.write_bytes(image_bytes)
-            files.append(str(target.relative_to(ROOT)))
-    return files, urls
+                path, url = save_image(output_dir, prompt_id, index, entry, timeout, key)
+                files.append(path)
+                if url:
+                    urls.append(redact_secret(url, key))
+            except BATCH_ERRORS as exc:
+                failures.append({"id": prompt_id, "index": index, "message": redact_secret(exc, key)})
+        if files:
+            results.append({"id": prompt_id, "prompt": item["prompt"], "saved_files": files, "urls": urls})
+    return results, failures
 
 
 def main() -> None:
@@ -246,32 +361,19 @@ def main() -> None:
                 }
             )
 
-        results = []
-        for item, body in zip(prompts, request_bodies):
-            raw = post_json(endpoint, str(config["api_key"]), body, timeout)
-            data = raw.get("data")
-            if not isinstance(data, list):
-                raise ConfigError("API 返回缺少 data 数组")
-            files, urls = save_image_data(output_dir, str(item["id"]), data)
-            results.append(
-                {
-                    "id": item["id"],
-                    "prompt": item["prompt"],
-                    "saved_files": files,
-                    "urls": urls,
-                }
-            )
-
-        emit(
-            {
-                "status": "ok",
-                "provider": config.get("provider", "openai-compatible"),
-                "model": config.get("model"),
-                "count": len(results),
-                "output_dir": str(output_dir.relative_to(ROOT)),
-                "results": results,
-            }
-        )
+        image_decoder()  # 请求计费服务前确认解码器可用
+        results, failures = generate_batch(config, prompts, request_bodies, endpoint, timeout, output_dir)
+        status = "ok" if not failures else "partial" if results else "error"
+        emit({
+            "status": status,
+            "provider": config.get("provider", "openai-compatible"),
+            "model": config.get("model"),
+            "count": len(results),
+            "output_dir": display_path(output_dir),
+            "results": results,
+            "failures": failures,
+            "message": failures[0]["message"] if failures else "",
+        }, exit_code=1 if failures else 0)
     except ConfigError as exc:
         emit(
             {

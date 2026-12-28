@@ -1,0 +1,136 @@
+{
+  "version": "2.1.1",
+  "name": "小红书文案风险初筛词典",
+  "official": false,
+  "reviewed_at": "2026-12-28",
+  "description": "项目内置审慎规则，用于辅助发现风险表达，不是小红书官方违禁词库，不能保证过审或覆盖全部风险。",
+  "rules": [
+    {
+      "id": "medical-cure",
+      "category": "医疗健康",
+      "level": "high",
+      "pattern": "根治|药到病除|替代医生|不用就医",
+      "suggestion": "删除诊疗或治愈承诺；涉及健康问题时，建议咨询具备资质的专业人士。",
+      "source": "references/risk_checklist.md",
+      "reviewed_at": "2026-12-28",
+      "needs_context_review": true
+    },
+    {
+      "id": "medical-immediate-effect",
+      "category": "功效承诺",
+      "level": "high",
+      "pattern": "立刻见效|立即见效|安全无副作用|零副作用|一定有效",
+      "review_patterns": ["(?:不要相信|警惕|别信)[“「]?(?:立即|立刻)见效"],
+      "suggestion": "改为有事实依据的个人体验，并说明适用条件与个体差异。",
+      "source": "references/risk_checklist.md",
+      "reviewed_at": "2026-12-28",
+      "needs_context_review": true
+    },
+    {
+      "id": "finance-guarantee",
+      "category": "金融投资",
+      "level": "high",
+      "pattern": "稳赚|必涨|保本保息|保证收益|内部消息",
+      "review_patterns": ["(?:不|无法|不能)保证收益"],
+      "suggestion": "删除收益或内幕信息承诺，说明风险与信息来源。",
+      "source": "references/risk_checklist.md",
+      "reviewed_at": "2026-12-28",
+      "needs_context_review": true
+    },
+    {
+      "id": "finance-principal",
+      "category": "金融投资",
+      "level": "high",
+      "pattern": "保本",
+      "allow_patterns": ["不保本", "并非保本", "不等于保本"],
+      "suggestion": "核实是否构成保本承诺；投资风险应清晰说明。",
+      "source": "references/risk_checklist.md",
+      "reviewed_at": "2026-12-28",
+      "needs_context_review": true
+    },
+    {
+      "id": "finance-no-risk",
+      "category": "金融投资",
+      "level": "high",
+      "pattern": "无风险",
+      "allow_patterns": ["并非无风险", "不是无风险", "不等于无风险"],
+      "suggestion": "删除无风险承诺，改为说明具体风险和适用边界。",
+      "source": "references/risk_checklist.md",
+      "reviewed_at": "2026-12-28",
+      "needs_context_review": true
+    },
+    {
+      "id": "ad-superlative",
+      "category": "广告法绝对化表达",
+      "level": "review",
+      "pattern": "最好|最佳|顶级|全网最低|永久有效|必买",
+      "allow_patterns": ["最好先(?:确认|检查|核对|测量|咨询)", "最好(?:一眼能|能一眼)(?:识别|看清|看懂)"],
+      "suggestion": "改为具体场景、个人偏好或可验证的比较依据。",
+      "source": "references/risk_checklist.md",
+      "reviewed_at": "2026-12-28",
+      "needs_context_review": true
+    },
+    {
+      "id": "ad-number-one",
+      "category": "广告法绝对化表达",
+      "level": "review",
+      "pattern": "第一",
+      "allow_patterns": ["第一时间", "第一人称", "第一季度", "第一章", "第一印象", "第一反应"],
+      "suggestion": "核实是否为绝对化排名；普通叙述可保留，宣传排名需有合法依据。",
+      "source": "references/risk_checklist.md",
+      "reviewed_at": "2026-12-28",
+      "needs_context_review": true
+    },
+    {
+      "id": "ad-absolute-percent",
+      "category": "广告法绝对化表达",
+      "level": "review",
+      "pattern": "100\\s*[%％]|百分百",
+      "allow_patterns": ["并非百分百", "不是百分百", "不到百分百"],
+      "suggestion": "核实是否有可验证依据，避免把比例用于效果或真实性保证。",
+      "source": "references/risk_checklist.md",
+      "reviewed_at": "2026-12-28",
+      "needs_context_review": true
+    },
+    {
+      "id": "effect-body",
+      "category": "功效承诺",
+      "level": "high",
+      "pattern": "用了就瘦|立刻变白|一定显瘦|彻底解决|永久有效",
+      "suggestion": "改为具体、可验证的体验或视觉描述，不承诺必然结果。",
+      "source": "references/risk_checklist.md",
+      "reviewed_at": "2026-12-28",
+      "needs_context_review": true
+    },
+    {
+      "id": "traffic-guarantee",
+      "category": "流量承诺",
+      "level": "high",
+      "pattern": "必爆|稳上热门|保证过审|百分百过审|用了就爆",
+      "suggestion": "改为提升内容完整度、点击动机或收藏价值等审慎表述。",
+      "source": "references/risk_checklist.md",
+      "reviewed_at": "2026-12-28",
+      "needs_context_review": true
+    },
+    {
+      "id": "marketing-miracle",
+      "category": "夸大宣传",
+      "level": "review",
+      "pattern": "神器",
+      "suggestion": "确认是否为夸张宣传，优先写明具体功能、适用场景和局限。",
+      "source": "references/risk_checklist.md",
+      "reviewed_at": "2026-12-28",
+      "needs_context_review": true
+    },
+    {
+      "id": "privacy-mobile-cn",
+      "category": "个人信息",
+      "level": "high",
+      "pattern": "(?<!\\d)1[3-9]\\d{9}(?!\\d)",
+      "suggestion": "确认是否有公开必要与授权；发布前通常应删除或打码手机号。",
+      "source": "references/risk_checklist.md",
+      "reviewed_at": "2026-12-28",
+      "needs_context_review": true
+    }
+  ]
+}

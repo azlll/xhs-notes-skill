@@ -152,10 +152,18 @@ class SkillProjectTest(unittest.TestCase):
         self.assertIn("封面标题点击诊断", skill)
         self.assertIn("目标人群与关键词匹配", skill)
         self.assertIn("Markdown 降级版", skill)
-        self.assertIn("## 可复制发布区", skill)
-        self.assertIn("## 封面制作区", skill)
-        self.assertIn("## 风险检查区", skill)
-        self.assertIn("## 分析说明", skill)
+        for section in (
+            "## 推荐方案",
+            "## 直接发布",
+            "## 封面制作",
+            "## 发布前确认",
+            "## 备选方案",
+            "## 创作依据",
+            "## 风险检查明细",
+        ):
+            self.assertIn(section, skill)
+        for mode in ("默认阅读版", "只看发布稿", "完整分析版", "看备选", "看创作依据", "看风险明细"):
+            self.assertIn(mode, skill)
         self.assertIn("scripts/check_risk.py", skill)
         self.assertIn("scripts/generate_images.py", skill)
         self.assertIn("scripts/cover_editor.py", skill)
@@ -372,7 +380,7 @@ class SkillProjectTest(unittest.TestCase):
         self.assertIn("## 怎样提需求效果更好", readme)
         self.assertIn("## 输出格式", readme)
         self.assertIn("## 使用案例", readme)
-        self.assertIn("## 可复制发布区", readme)
+        self.assertIn("## 直接发布", readme)
         self.assertIn("选题工作流", readme)
         self.assertIn("写笔记工作流", readme)
         self.assertIn("复盘笔记工作流", readme)
@@ -395,7 +403,7 @@ class SkillProjectTest(unittest.TestCase):
         self.assertIn("找对标账号", readme)
         self.assertIn("封面生图和封面编辑器", readme)
         self.assertIn("小眼睛/观看", readme)
-        self.assertIn("数据结论", readme)
+        self.assertIn("一句话诊断", readme)
         self.assertIn("流量漏斗", readme)
         self.assertIn("封面标题点击诊断", readme)
         self.assertIn("目标人群与关键词匹配", readme)
@@ -417,8 +425,10 @@ class SkillProjectTest(unittest.TestCase):
         self.assertIn("### 本地封面编辑器", readme)
         self.assertIn("## 本地账号工作区", readme)
         self.assertIn("## 趋势证据缓存", readme)
-        self.assertIn("## 封面制作区", readme)
-        self.assertIn("## 风险检查区", readme)
+        self.assertIn("## 封面制作", readme)
+        self.assertIn("## 发布前确认", readme)
+        for mode in ("默认阅读版", "只看发布稿", "完整分析版", "看备选", "看创作依据", "看风险明细"):
+            self.assertIn(mode, readme)
         self.assertIn("python3 scripts/check_risk.py", readme)
         self.assertIn("python3 scripts/generate_images.py", readme)
         self.assertIn("python3 scripts/account_workspace.py", readme)
@@ -435,42 +445,80 @@ class SkillProjectTest(unittest.TestCase):
         for needle in ("内容类型适配", "组合评分表", "发布前低点击风险检查", "缩略图可读性"):
             self.assertIn(needle, formulas)
         self.assertIn("当前无法验证", review)
-        for name in (
-            "case_ai_meeting_notes.md",
-            "case_home_renovation.md",
-            "case_image_to_cover_title.md",
-        ):
+        for name in ("case_ai_meeting_notes.md", "case_home_renovation.md"):
             example = (ROOT / "examples" / name).read_text(encoding="utf-8")
-            self.assertIn("A 推荐流", example)
-            self.assertIn("B 搜索流", example)
-            self.assertIn("推荐理由", example)
-            if name == "case_image_to_cover_title.md":
-                self.assertIn("可直接使用", example)
-            else:
-                self.assertIn("可复制发布区", example)
-                for section in ("# 标题", "# 正文", "# 标签", "# 评论钩子", "## 封面制作区", "## 风险检查区"):
-                    self.assertIn(section, example)
-
-    def test_full_note_examples_separate_output_regions(self):
+            self.assertIn("默认阅读版", example)
+            self.assertIn("可继续查看：看备选 / 看创作依据 / 看风险明细 / 完整分析", example)
+            self.assertNotIn("## 备选方案", example)
+        image_example = (ROOT / "examples" / "case_image_to_cover_title.md").read_text(encoding="utf-8")
+        for needle in ("A 推荐流", "B 搜索流", "推荐理由", "可直接使用"):
+            self.assertIn(needle, image_example)
         for name in (
-            "case_ai_meeting_notes.md",
-            "case_home_renovation.md",
             "case_food_tutorial.md",
             "case_home_good.md",
             "case_fashion_match.md",
             "case_knowledge_card.md",
         ):
             example = (ROOT / "examples" / name).read_text(encoding="utf-8")
-            positions = [example.index(section) for section in ("## 可复制发布区", "## 封面制作区", "## 风险检查区", "## 分析说明")]
+            self.assertIn("完整分析版", example)
+            for needle in ("A 推荐流", "B 搜索流", "## 备选方案", "## 评分依据", "| 维度 | 得分 | 具体依据 |"):
+                self.assertIn(needle, example, name)
+
+    def test_full_note_examples_use_layered_copy_blocks(self):
+        default_examples = ("case_ai_meeting_notes.md", "case_home_renovation.md")
+        full_examples = (
+            "case_food_tutorial.md",
+            "case_home_good.md",
+            "case_fashion_match.md",
+            "case_knowledge_card.md",
+        )
+        for name in (*default_examples, *full_examples):
+            example = (ROOT / "examples" / name).read_text(encoding="utf-8")
+            positions = [example.index(section) for section in ("## 推荐方案", "## 直接发布", "## 发布前确认")]
             self.assertEqual(positions, sorted(positions), name)
-            publish = example.split("## 可复制发布区", 1)[1].split("## 封面制作区", 1)[0]
-            for section in ("# 标题", "# 正文", "# 标签", "# 评论钩子"):
-                self.assertIn(section, publish, name)
-            for forbidden in ("# 封面", "生图 Prompt", "本地文件", "ASCII", "文件状态"):
+            publish = example.split("## 直接发布", 1)[1]
+            for marker in ("## 封面制作", "## 发布前确认"):
+                publish = publish.split(marker, 1)[0]
+            headings = ("### 标题", "### 正文＋标签", "### 置顶评论")
+            heading_positions = [publish.index(section) for section in headings]
+            self.assertEqual(heading_positions, sorted(heading_positions), name)
+            self.assertEqual(publish.count("```text"), 3, name)
+            self.assertEqual(publish.count("```"), 6, name)
+            for forbidden in ("推荐标题：", "\n# 标题\n", "\n# 正文\n", "\n# 标签\n", "\n# 评论钩子\n", "生图 Prompt", "本地文件", "ASCII", "文件状态"):
                 self.assertNotIn(forbidden, publish, name)
-            risk = example.split("## 风险检查区", 1)[1].split("## 分析说明", 1)[0]
+            self.assertIn("风险初筛：", example, name)
+            self.assertNotIn("本地文件：无", example, name)
+        for name in default_examples:
+            example = (ROOT / "examples" / name).read_text(encoding="utf-8")
+            positions = [example.index(section) for section in ("## 直接发布", "## 封面制作", "## 发布前确认")]
+            self.assertEqual(positions, sorted(positions), name)
+        for name in full_examples:
+            example = (ROOT / "examples" / name).read_text(encoding="utf-8")
+            positions = [
+                example.index(section)
+                for section in ("## 直接发布", "## 发布前确认", "## 备选方案", "## 风险检查明细", "## 评分依据")
+            ]
+            self.assertEqual(positions, sorted(positions), name)
+            risk = example.split("## 风险检查明细", 1)[1].split("## 评分依据", 1)[0]
             self.assertIn("是否执行检测", risk, name)
             self.assertIn("结果说明", risk, name)
+
+    def test_review_output_puts_actions_before_evidence(self):
+        review = (ROOT / "references/post_publish_review.md").read_text(encoding="utf-8")
+        output = review.split("## 输出模板", 1)[1]
+        positions = [
+            output.index(section)
+            for section in ("## 一句话诊断", "## 当前优先补救", "## 下一篇实验卡", "## 数据依据", "## 附录参考评分")
+        ]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn("限制说明随主诊断", output)
+        self.assertIn("唯一主要变量", output)
+        fallback = (ROOT / "references/fallback_outputs.md").read_text(encoding="utf-8")
+        fallback_positions = [
+            fallback.index(section)
+            for section in ("### 主结论", "### 当前这篇补救动作表", "### 下一篇实验卡表", "### 数据结论")
+        ]
+        self.assertEqual(fallback_positions, sorted(fallback_positions))
 
     def test_required_reference_content(self):
         checks = {
